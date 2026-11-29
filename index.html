@@ -339,6 +339,30 @@
         .ret-badge.ok   { background: #ECFDF5; color: #047857; border-color: #A7F3D0; }
         .ret-badge.part { background: #FFFBEB; color: #B45309; border-color: #FDE68A; }
         .ret-badge.no   { background: #FEF2F2; color: #DC2626; border-color: #FECACA; }
+        /* 📲 [홈 화면 추가] 버튼 + 안내창 */
+        .a2hs-btn { display: none; margin: 14px auto 0; padding: 11px 20px; border: none; border-radius: 999px;
+            background: var(--primary); color: #fff; font-family: inherit; font-size: 0.95rem; font-weight: 800;
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3); cursor: pointer; }
+        .a2hs-btn:active { transform: scale(0.97); }
+        .a2hs-modal { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 100000;
+            align-items: flex-end; justify-content: center; }
+        .a2hs-sheet { background: #fff; width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 22px 20px 28px;
+            padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; max-height: 88vh; overflow-y: auto;
+            animation: a2hsUp 0.25s ease-out; }
+        @keyframes a2hsUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+        .a2hs-title { font-size: 1.15rem; font-weight: 800; color: #0F172A; margin: 0 0 4px; }
+        .a2hs-sub { font-size: 0.85rem; color: #64748B; margin: 0 0 16px; }
+        .a2hs-step { display: flex; gap: 12px; align-items: flex-start; padding: 12px; background: #F8FAFC; border: 1px solid #E2E8F0;
+            border-radius: 12px; margin-bottom: 8px; font-size: 0.95rem; line-height: 1.5; color: #1E293B; word-break: keep-all; }
+        .a2hs-num { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff;
+            font-weight: 800; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; }
+        .a2hs-ico { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; min-width: 26px; height: 26px;
+            padding: 0 4px; border: 1px solid #CBD5E1; border-radius: 6px; background: #fff; margin: 0 2px; font-weight: 800; color: #2563EB; }
+        .a2hs-note { font-size: 0.8rem; color: #64748B; margin: 6px 2px 0; line-height: 1.5; word-break: keep-all; }
+        .a2hs-actions { display: flex; gap: 8px; margin-top: 16px; }
+        .a2hs-actions button { flex: 1; padding: 12px; border-radius: 12px; font-family: inherit; font-size: 0.95rem; font-weight: 800; cursor: pointer; }
+        .a2hs-main { background: var(--primary); color: #fff; border: none; }
+        .a2hs-sec { background: #fff; color: #475569; border: 1px solid #CBD5E1; }
     </style>
 </head>
 <body>
@@ -357,6 +381,17 @@
         </div>
     </div>
 
+
+    <!-- 📲 홈 화면 추가 안내창 -->
+    <div id="a2hs-modal" class="a2hs-modal" onclick="closeA2HS()">
+        <div class="a2hs-sheet" onclick="event.stopPropagation()">
+            <p class="a2hs-title" id="a2hs-title">📲 홈 화면에 추가하기</p>
+            <p class="a2hs-sub">한 번만 해두면 앱처럼 바로 열 수 있어요</p>
+            <div id="a2hs-body"></div>
+            <div class="a2hs-actions" id="a2hs-actions"></div>
+        </div>
+    </div>
+
     <div class="header-section">
         <h1 class="main-title">🏬티제이팜 담당자 검색기💊</h1>
         <p class="sub-title">
@@ -367,10 +402,11 @@
         <div class="feature-chips">
             <span class="feature-chip" style="background:#F5F3FF; color:#6D28D9; border-color:#DDD6FE;">💊 성상정보</span>
             <span class="feature-chip" style="background:#FEF2F2; color:#DC2626; border-color:#FECACA;">🔴 품절·중단</span>
-            <span class="feature-chip" style="background:#FFF1F2; color:#E11D48; border-color:#FECDD3;">🚨 회수공문</span>
             <span class="feature-chip" style="background:#FFFBEB; color:#D97706; border-color:#FDE68A;">📄 제약사공문</span>
         </div>
         <p class="chips-caption">제품을 검색하면 위 정보도 함께 확인할 수 있어요</p>
+        <!-- 📲 홈 화면 추가 (휴대폰에서만 보임) -->
+        <button type="button" id="a2hs-btn" class="a2hs-btn" onclick="openA2HS()">📲 홈 화면에 추가하기</button>
         <div style="margin-top: 12px; padding: 0 10px;">
             <div style="display: inline-block; font-size: 0.85rem; color: #1D4ED8; background-color: #DBEAFE; padding: 8px 16px; border-radius: 12px; font-weight: 700; box-shadow: 0 2px 4px rgba(37, 99, 235, 0.1); line-height: 1.5; word-break: keep-all;">
                 💡 검색된 [👨‍💼 이름 💬] 버튼을 누르면<br>제품명이 입력된 팀즈 1:1 채팅이 열립니다!
@@ -1428,29 +1464,61 @@
             return prev[b.length];
         }
 
-        // ---- 3번: 스스로 배우는 교정 사전 (이 기기에 저장) ----
+        // ---- 3번: 스스로 배우는 교정 사전 (서버에 저장 → 모든 기기 공유) ----
         //   음성 결과가 틀려서 직접 고쳐 입력한 뒤 제품을 누르면 "들린 말 → 고친 검색어"를 기억
+        //   서버(워커 D1 voice_dict 테이블)가 원본이고, 이 기기의 localStorage는 빠른 시작·오프라인용 사본
+        const VOICE_API = 'https://tjpharm2038-api.yellowcuppy.workers.dev/';
         const VOICE_DICT_KEY = 'tjpharm_voice_dict_v1';
         let voiceDict = {};
+        let voiceDictFetchedAt = 0;
         try { voiceDict = JSON.parse(localStorage.getItem(VOICE_DICT_KEY) || '{}') || {}; } catch (e) { voiceDict = {}; }
         function saveVoiceDict() {
             try { localStorage.setItem(VOICE_DICT_KEY, JSON.stringify(voiceDict)); } catch (e) {}
         }
+        // 서버에서 최신 공유 사전 받아오기 (5분에 한 번까지만)
+        async function syncVoiceDict(force) {
+            if (!force && Date.now() - voiceDictFetchedAt < 5 * 60 * 1000) return;
+            voiceDictFetchedAt = Date.now();
+            try {
+                const res = await fetch(VOICE_API + '?action=getVoiceDict&mode=search');
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data && data.dict && typeof data.dict === 'object') {
+                    voiceDict = data.dict;
+                    saveVoiceDict();
+                }
+            } catch (e) { /* 서버 연결 실패 시 이 기기 사본으로 계속 동작 */ }
+        }
+        async function postVoiceDict(action, body) {
+            try {
+                const res = await fetch(VOICE_API + '?action=' + action + '&mode=search', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.dict && typeof data.dict === 'object') { voiceDict = data.dict; saveVoiceDict(); }
+                }
+            } catch (e) {}
+        }
+        syncVoiceDict(true);
         let lastVoice = null;   // { heardKeys:[], shown:'', at:시각 }
 
         window.learnVoiceCorrection = function(currentQuery) {
             if (!lastVoice || Date.now() - lastVoice.at > 3 * 60 * 1000) return;   // 음성 검색 후 3분 이내만
             const q = String(currentQuery || '').trim();
             if (!q || searchKey(q) === searchKey(lastVoice.shown)) return;       // 음성 결과 그대로 눌렀으면 학습할 것 없음
-            for (const k of lastVoice.heardKeys) {
-                if (k && k !== searchKey(q)) voiceDict[k] = q;
-            }
+            const keys = lastVoice.heardKeys.filter(k => k && k !== searchKey(q)).slice(0, 5);
+            if (!keys.length) { lastVoice = null; return; }
+            for (const k of keys) voiceDict[k] = q;        // 이 기기에는 즉시 반영
             saveVoiceDict();
+            postVoiceDict('learnVoice', { keys, query: q }); // 서버에 올려 모든 기기와 공유
             lastVoice = null;
         };
         window.forgetVoiceCorrection = function(heardKey) {
             delete voiceDict[heardKey];
             saveVoiceDict();
+            postVoiceDict('forgetVoice', { key: heardKey });
             const input = document.getElementById('search-input');
             const hint = document.getElementById('voice-hint');
             if (hint) hint.remove();
@@ -1539,6 +1607,7 @@
                 return;
             }
 
+            syncVoiceDict(false);   // 다른 기기에서 배운 교정 받아오기
             recognition = new SpeechRecognition();
             recognition.lang = 'ko-KR';
             recognition.interimResults = false;
@@ -1595,6 +1664,111 @@
 
             recognition.start();
         };
+
+        // =====================================================================
+        // 📲 [홈 화면 추가] 기기·브라우저에 맞춘 단계별 안내
+        //   manifest가 display: browser 라서(Play 프로텍트 경고 방지) 자동 설치창은 쓰지 않고,
+        //   각 브라우저 메뉴에서 '홈 화면에 추가'를 누르도록 그림과 함께 안내합니다.
+        // =====================================================================
+        (function () {
+            const ua = navigator.userAgent || '';
+            const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const isAndroid = /Android/i.test(ua);
+            const isKakao = /KAKAOTALK/i.test(ua);
+            const isNaver = /NAVER\(inapp/i.test(ua);
+            const isInApp = isKakao || isNaver || /Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|Teams/i.test(ua);
+            const isSamsung = /SamsungBrowser/i.test(ua);
+            const isIOSChrome = isIOS && /CriOS/i.test(ua);
+            const isIOSSafari = isIOS && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|Whale|NAVER|KAKAOTALK/i.test(ua);
+            const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+            const DONE_KEY = 'tjpharm_a2hs_done_v1';
+            let done = false;
+            try { done = localStorage.getItem(DONE_KEY) === '1'; } catch (e) {}
+
+            const btn = document.getElementById('a2hs-btn');
+            if (btn && (isIOS || isAndroid) && !isStandalone && !done) btn.style.display = 'block';
+
+            const SHARE_ICO = '<span class="a2hs-ico"><svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V1.5M4.5 5 8 1.5 11.5 5"/><path d="M5 7.5H2.5v9h11v-9H11"/></svg></span>';
+            const DOTS_V = '<span class="a2hs-ico">⋮</span>';
+            const DOTS_H = '<span class="a2hs-ico">⋯</span>';
+            const MENU_ICO = '<span class="a2hs-ico">≡</span>';
+            const step = (n, html) => `<div class="a2hs-step"><span class="a2hs-num">${n}</span><div>${html}</div></div>`;
+            const pageUrl = location.href.split('#')[0];
+
+            function openExternal() {
+                if (isKakao) {
+                    location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(pageUrl);
+                } else if (isAndroid) {
+                    location.href = 'intent://' + pageUrl.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+                } else {
+                    copyUrl();
+                }
+            }
+            function copyUrl() {
+                const ok = () => alert('주소를 복사했어요.\n' + (isIOS ? '사파리' : '크롬') + '를 열고 주소창에 붙여넣어 주세요.');
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pageUrl).then(ok, () => prompt('아래 주소를 복사하세요', pageUrl));
+                else prompt('아래 주소를 복사하세요', pageUrl);
+            }
+
+            window.openA2HS = function () {
+                const body = document.getElementById('a2hs-body');
+                const actions = document.getElementById('a2hs-actions');
+                let html = '', acts = '';
+                const closeBtn = '<button type="button" class="a2hs-sec" onclick="closeA2HS()">닫기</button>';
+                const doneBtn = '<button type="button" class="a2hs-main" onclick="markA2HSDone()">추가했어요 👍</button>';
+
+                if (isInApp) {
+                    // 카카오톡·네이버 앱 등 안의 브라우저는 홈 화면 추가가 안 되거나 불안정 → 기본 브라우저로 열기
+                    const target = isIOS ? '사파리(Safari)' : '크롬(Chrome)';
+                    html = step(1, `지금은 ${isKakao ? '카카오톡' : isNaver ? '네이버 앱' : '앱'} 안에서 열려 있어요.<br>아래 <b>${target}로 열기</b>를 눌러주세요.`)
+                         + step(2, `${target}에서 열리면 <b>📲 홈 화면에 추가하기</b> 버튼을 한 번 더 눌러 안내를 따라주세요.`)
+                         + (isKakao ? '' : `<p class="a2hs-note">버튼이 동작하지 않으면 화면 오른쪽 위(또는 아래) ${DOTS_H} 메뉴에서 <b>다른 브라우저로 열기</b>를 눌러주세요.</p>`);
+                    acts = closeBtn + `<button type="button" class="a2hs-main" onclick="a2hsOpenExternal()">${isIOS ? '사파리' : '크롬'}로 열기</button>`;
+                } else if (isIOSSafari) {
+                    html = step(1, `화면 아래(또는 위) 주소창 옆의 공유 버튼 ${SHARE_ICO}을 눌러주세요.`)
+                         + step(2, `메뉴를 위로 밀어 <b>홈 화면에 추가</b>를 눌러주세요.`)
+                         + step(3, `오른쪽 위의 <b>추가</b>를 누르면 끝!`)
+                         + `<p class="a2hs-note">공유 버튼이 안 보이면 주소창 옆 ${DOTS_H} 를 먼저 누른 뒤 <b>공유</b>를 눌러주세요.<br>'웹 앱으로 열기'가 보이면 켜둔 채로 추가하시면 됩니다.</p>`;
+                    acts = closeBtn + doneBtn;
+                } else if (isIOSChrome) {
+                    html = step(1, `주소창 오른쪽의 공유 버튼 ${SHARE_ICO}을 눌러주세요.`)
+                         + step(2, `<b>홈 화면에 추가</b>를 눌러주세요. (안 보이면 메뉴를 위로 밀거나 <b>더보기</b>)`)
+                         + step(3, `오른쪽 위의 <b>추가</b>를 누르면 끝!`)
+                         + `<p class="a2hs-note">메뉴에 없으면 iOS가 오래된 버전일 수 있어요. 사파리에서 열어 다시 시도해 주세요.</p>`;
+                    acts = closeBtn + doneBtn;
+                } else if (isIOS) {
+                    html = step(1, `아이폰은 <b>사파리(Safari)</b>에서 추가하는 게 가장 확실해요.<br>아래 <b>주소 복사</b>를 누른 뒤 사파리 주소창에 붙여넣어 주세요.`)
+                         + step(2, `사파리에서 <b>📲 홈 화면에 추가하기</b> 버튼을 다시 눌러주세요.`);
+                    acts = closeBtn + '<button type="button" class="a2hs-main" onclick="a2hsCopyUrl()">주소 복사</button>';
+                } else if (isSamsung) {
+                    html = step(1, `화면 아래의 메뉴 버튼 ${MENU_ICO}을 눌러주세요.`)
+                         + step(2, `<b>현재 페이지 추가</b> (또는 <b>페이지 추가</b>)를 눌러주세요.`)
+                         + step(3, `<b>홈 화면</b>을 고르고 <b>추가</b>를 누르면 끝!`);
+                    acts = closeBtn + doneBtn;
+                } else if (isAndroid) {
+                    html = step(1, `화면 오른쪽 위의 점 세 개 ${DOTS_V} 를 눌러주세요.`)
+                         + step(2, `<b>홈 화면에 추가</b>를 눌러주세요.<br><span style="color:#64748B; font-size:0.85rem;">('설치'와 '바로가기 만들기'가 나오면 <b>바로가기 만들기</b>)</span>`)
+                         + step(3, `<b>추가</b>를 누르고, 한 번 더 물어보면 <b>추가</b>(또는 자동으로 추가)를 누르면 끝!`)
+                         + `<p class="a2hs-note">메뉴가 화면 아래에 있는 경우도 있어요. 점 세 개 ${DOTS_V} 나 ${MENU_ICO} 버튼을 찾아주세요.</p>`;
+                    acts = closeBtn + doneBtn;
+                } else {
+                    html = step(1, `휴대폰에서 이 페이지를 열면 홈 화면에 추가할 수 있어요.`);
+                    acts = closeBtn;
+                }
+                document.getElementById('a2hs-title').textContent = isIOS ? '📲 아이폰 홈 화면에 추가하기' : '📲 홈 화면에 추가하기';
+                body.innerHTML = html;
+                actions.innerHTML = acts;
+                document.getElementById('a2hs-modal').style.display = 'flex';
+            };
+            window.closeA2HS = function () { document.getElementById('a2hs-modal').style.display = 'none'; };
+            window.markA2HSDone = function () {
+                try { localStorage.setItem(DONE_KEY, '1'); } catch (e) {}
+                if (btn) btn.style.display = 'none';
+                closeA2HS();
+            };
+            window.a2hsOpenExternal = openExternal;
+            window.a2hsCopyUrl = copyUrl;
+        })();
     </script>
 </body>
 </html>
