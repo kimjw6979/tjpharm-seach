@@ -880,6 +880,7 @@
                     const li = document.createElement('li');
                     li.onclick = function(e) {
                         if (e.target.closest('a') || e.target.closest('button')) return;
+                        if (window.learnVoiceCorrection) window.learnVoiceCorrection(document.getElementById('search-input').value);
                         document.getElementById('search-input').value = item.name;
                         saveRecentSearch(item.name);
                         list.style.display = 'none';
@@ -1399,6 +1400,18 @@
             }
             return out;
         }
+        // 음성인식에서 자주 헷갈리는 자모 쌍 → 0.5점만 차이로 계산
+        //   (다른 사람 목소리·발음에서 '자누메트'가 '나누메트'로 들리는 경우 등)
+        const CONFUSABLE = [
+            'ㅈㄴ','ㅈㅊ','ㅈㅉ','ㅊㅉ','ㅈㄷ','ㄷㅌ','ㄷㄸ','ㅌㄸ','ㅂㅍ','ㅂㅃ','ㅍㅃ','ㅂㅁ','ㅁㄴ',
+            'ㄱㅋ','ㄱㄲ','ㅋㄲ','ㅅㅆ','ㅅㅈ','ㄴㄹ','ㄹㅇ','ㅇㅎ','ㄴㅇ',
+            'ㅐㅔ','ㅒㅖ','ㅙㅚ','ㅚㅞ','ㅙㅞ','ㅓㅗ','ㅗㅜ','ㅜㅡ','ㅡㅓ','ㅕㅛ','ㅢㅣ','ㅢㅡ','ㅟㅣ','ㅑㅕ'
+        ];
+        const CONF_SET = new Set(CONFUSABLE.flatMap(p => [p, p[1] + p[0]]));
+        function subCost(x, y) {
+            if (x === y) return 0;
+            return CONF_SET.has(x + y) ? 0.5 : 1;
+        }
         function editDistance(a, b, limit) {
             if (Math.abs(a.length - b.length) > limit) return limit + 1;
             let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -1406,7 +1419,7 @@
                 const cur = [i];
                 let rowMin = i;
                 for (let j = 1; j <= b.length; j++) {
-                    cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+                    cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + subCost(a[i - 1], b[j - 1]));
                     if (cur[j] < rowMin) rowMin = cur[j];
                 }
                 if (rowMin > limit) return limit + 1;
@@ -1414,7 +1427,37 @@
             }
             return prev[b.length];
         }
-        // 제품명 앞부분과 비교해 가장 비슷한 이름 조각을 돌려줌 (없으면 null)
+
+        // ---- 3번: 스스로 배우는 교정 사전 (이 기기에 저장) ----
+        //   음성 결과가 틀려서 직접 고쳐 입력한 뒤 제품을 누르면 "들린 말 → 고친 검색어"를 기억
+        const VOICE_DICT_KEY = 'tjpharm_voice_dict_v1';
+        let voiceDict = {};
+        try { voiceDict = JSON.parse(localStorage.getItem(VOICE_DICT_KEY) || '{}') || {}; } catch (e) { voiceDict = {}; }
+        function saveVoiceDict() {
+            try { localStorage.setItem(VOICE_DICT_KEY, JSON.stringify(voiceDict)); } catch (e) {}
+        }
+        let lastVoice = null;   // { heardKeys:[], shown:'', at:시각 }
+
+        window.learnVoiceCorrection = function(currentQuery) {
+            if (!lastVoice || Date.now() - lastVoice.at > 3 * 60 * 1000) return;   // 음성 검색 후 3분 이내만
+            const q = String(currentQuery || '').trim();
+            if (!q || searchKey(q) === searchKey(lastVoice.shown)) return;       // 음성 결과 그대로 눌렀으면 학습할 것 없음
+            for (const k of lastVoice.heardKeys) {
+                if (k && k !== searchKey(q)) voiceDict[k] = q;
+            }
+            saveVoiceDict();
+            lastVoice = null;
+        };
+        window.forgetVoiceCorrection = function(heardKey) {
+            delete voiceDict[heardKey];
+            saveVoiceDict();
+            const input = document.getElementById('search-input');
+            const hint = document.getElementById('voice-hint');
+            if (hint) hint.remove();
+            input.focus();
+        };
+
+                // 제품명 앞부분과 비교해 가장 비슷한 이름 조각을 돌려줌 (없으면 null)
         function fuzzyProductPrefix(q) {
             const query = searchKey(q);
             if ([...query].length < 2) return null;
@@ -1437,20 +1480,50 @@
         }
 
         // 여러 인식 후보 중 실제 제품이 검색되는 것을 고른다
-        function pickBestQuery(alternatives) {
+        //   반환: { q: 검색어, heard: 실제로 들린 말, how: 'dict' | 'exact' | 'fuzzy' | 'raw', key }
+        function pickBestQueryInfo(alternatives) {
             const cleaned = alternatives.map(cleanSpoken).filter(Boolean);
-            if (!cleaned.length) return '';
-            if (!isDataLoaded || productsData.length === 0) return cleaned[0];
-            for (const alt of alternatives) {           // 신뢰도 높은 순
+            if (!cleaned.length) return { q: '' };
+            const heard = cleaned[0];
+            for (const c of cleaned) {                  // ① 학습된 교정 (이 기기에서 전에 고친 적 있는 말)
+                const k = searchKey(c);
+                if (voiceDict[k]) return { q: voiceDict[k], heard: c, how: 'dict', key: k };
+            }
+            if (!isDataLoaded || productsData.length === 0) return { q: heard, heard, how: 'raw' };
+            for (const alt of alternatives) {           // ② 그대로 검색되는 후보 (신뢰도 높은 순)
                 for (const v of spokenVariants(alt)) {
-                    if (countVoiceMatches(v) > 0) return v;
+                    if (countVoiceMatches(v) > 0) return { q: v, heard, how: 'exact' };
                 }
             }
-            for (const c of cleaned) {                  // 그래도 없으면 발음 유사 보정
+            for (const c of cleaned) {                  // ③ 발음 유사 보정
                 const fixed = fuzzyProductPrefix(c);
-                if (fixed) return fixed;
+                if (fixed) return { q: fixed, heard: c, how: 'fuzzy' };
             }
-            return cleaned[0];
+            return { q: heard, heard, how: 'raw' };
+        }
+        function pickBestQuery(alternatives) { return pickBestQueryInfo(alternatives).q; }
+
+        // 보정했을 때 결과 목록 맨 위에 안내 한 줄 표시
+        function escHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+        function showVoiceHint(info) {
+            const list = document.getElementById('search-list');
+            const old = document.getElementById('voice-hint');
+            if (old) old.remove();
+            let html = '';
+            if (info.how === 'dict') {
+                html = `🎤 “${escHtml(info.heard)}” → <b>${escHtml(info.q)}</b> (학습된 보정) <button type="button" onclick="event.stopPropagation(); forgetVoiceCorrection('${escHtml(info.key)}')" style="margin-left:6px; padding:2px 8px; border:1px solid #CBD5E1; background:#fff; border-radius:6px; font-size:0.8rem; cursor:pointer;">보정 지우기</button>`;
+            } else if (info.how === 'fuzzy') {
+                html = `🎤 “${escHtml(info.heard)}” → <b>${escHtml(info.q)}</b> (발음 보정)`;
+            } else if (info.how === 'raw') {
+                html = `🎤 “${escHtml(info.heard)}”(으)로 들렸어요. 맞는 제품명을 직접 고쳐 검색해서 누르면 다음부터 기억해요.`;
+            } else return;
+            const li = document.createElement('li');
+            li.id = 'voice-hint';
+            li.style.cssText = 'background:#EFF6FF; color:#1E40AF; font-size:0.85rem; padding:8px 12px; cursor:default;';
+            li.innerHTML = html;
+            li.onclick = e => e.stopPropagation();
+            list.insertBefore(li, list.firstChild);
+            list.style.display = 'block';
         }
 
         window.toggleVoiceSearch = function() {
@@ -1484,10 +1557,16 @@
                 const res = event.results[0];
                 const alts = [];
                 for (let i = 0; i < res.length; i++) alts.push(res[i].transcript);
-                const q = pickBestQuery(alts);
-                if (q) {
-                    input.value = q;
+                const info = pickBestQueryInfo(alts);
+                if (info.q) {
+                    input.value = info.q;
                     renderSearchResults();
+                    showVoiceHint(info);
+                    lastVoice = {
+                        heardKeys: [...new Set(alts.map(a => searchKey(cleanSpoken(a))).filter(Boolean))],
+                        shown: info.q,
+                        at: Date.now()
+                    };
                 }
             };
 
