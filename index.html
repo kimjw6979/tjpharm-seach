@@ -339,13 +339,19 @@
         .ret-badge.ok   { background: #ECFDF5; color: #047857; border-color: #A7F3D0; }
         .ret-badge.part { background: #FFFBEB; color: #B45309; border-color: #FDE68A; }
         .ret-badge.no   { background: #FEF2F2; color: #DC2626; border-color: #FECACA; }
+        /* 📱 휴대폰: 위쪽 빈 공간과 헤더 아래 간격 줄이기 */
+        @media (max-width: 600px) {
+            body { padding-top: 20px; }
+            .header-section { margin-bottom: 1.5rem; }
+        }
+
         /* 📲 [홈 화면 추가] 버튼 + 안내창 */
         .a2hs-btn { display: none; margin: 14px auto 0; padding: 11px 20px; border: none; border-radius: 999px;
             background: var(--primary); color: #fff; font-family: inherit; font-size: 0.95rem; font-weight: 800;
             box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3); cursor: pointer; }
         .a2hs-btn:active { transform: scale(0.97); }
-        .a2hs-done { display: none; margin: 14px auto 0; padding: 8px 16px; border-radius: 999px; background: #ECFDF5;
-            border: 1px solid #A7F3D0; color: #047857; font-size: 0.88rem; font-weight: 700; width: fit-content; }
+        .a2hs-done { display: none; margin: 0 auto 6px; font-size: 0.75rem; font-weight: 600; color: #94A3B8;
+            letter-spacing: 0; text-transform: none; }
         .a2hs-modal { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 100000;
             align-items: flex-end; justify-content: center; }
         .a2hs-sheet { background: #fff; width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 22px 20px 28px;
@@ -404,13 +410,11 @@
         <div class="feature-chips">
             <span class="feature-chip" style="background:#F5F3FF; color:#6D28D9; border-color:#DDD6FE;">💊 성상정보</span>
             <span class="feature-chip" style="background:#FEF2F2; color:#DC2626; border-color:#FECACA;">🔴 품절·중단</span>
-            <span class="feature-chip" style="background:#FFF1F2; color:#E11D48; border-color:#FECDD3;">🚨 회수공문</span>
             <span class="feature-chip" style="background:#FFFBEB; color:#D97706; border-color:#FDE68A;">📄 제약사공문</span>
         </div>
         <p class="chips-caption">제품을 검색하면 위 정보도 함께 확인할 수 있어요</p>
         <!-- 📲 홈 화면 추가 (휴대폰에서만 보임) -->
         <button type="button" id="a2hs-btn" class="a2hs-btn" onclick="openA2HS()">📲 홈 화면에 추가하기</button>
-        <div id="a2hs-done" class="a2hs-done">✅ 홈 화면 추가 처리가 되었습니다</div>
         <div style="margin-top: 12px; padding: 0 10px;">
             <div style="display: inline-block; font-size: 0.85rem; color: #1D4ED8; background-color: #DBEAFE; padding: 8px 16px; border-radius: 12px; font-weight: 700; box-shadow: 0 2px 4px rgba(37, 99, 235, 0.1); line-height: 1.5; word-break: keep-all;">
                 💡 검색된 [👨‍💼 이름 💬] 버튼을 누르면<br>제품명이 입력된 팀즈 1:1 채팅이 열립니다!
@@ -470,6 +474,7 @@
     </div>
 
     <div class="footer">
+        <div id="a2hs-done" class="a2hs-done">✅ 홈 화면에 추가된 기기예요</div>
         TJPHARM SEARCH SYSTEM
     </div>
 
