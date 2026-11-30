@@ -287,6 +287,20 @@
         .recall-btn:hover { background: #FFE4E6; transform: translateY(-1px); }
 
         /* 📦 [출고상태] 출고중단 배지 */
+        /* 🔁 [품절 대체] 동일 성분 우리 상품 */
+        .alt-box { margin-top: 8px; border: 1px solid #BBF7D0; background: #F0FDF4; border-radius: 10px; padding: 0; cursor: default; }
+        .alt-box > summary { list-style: none; cursor: pointer; padding: 8px 12px; font-size: 0.85rem; font-weight: 800; color: #15803D; }
+        .alt-box > summary::-webkit-details-marker { display: none; }
+        .alt-box > summary::after { content: ' ▾'; }
+        .alt-box[open] > summary::after { content: ' ▴'; }
+        .alt-item { padding: 8px 12px; border-top: 1px solid #DCFCE7; cursor: pointer; }
+        .alt-item:hover { background: #DCFCE7; }
+        .alt-name { font-size: 0.9rem; font-weight: 800; color: #14532D; }
+        .alt-meta { font-size: 0.78rem; color: #475569; margin-top: 2px; }
+        .alt-tag { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; margin-left: 4px; vertical-align: middle; }
+        .alt-tag.same { background: #DCFCE7; color: #15803D; }
+        .alt-tag.diff { background: #FEF3C7; color: #B45309; }
+        .alt-note { padding: 6px 12px 8px; font-size: 0.72rem; color: #64748B; border-top: 1px solid #DCFCE7; }
         .stop-badge { display: inline-block; background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; font-size: 0.75rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-right: 6px; vertical-align: middle; }
 
         /* 🌟 검색기 전용 의약품 성상보기 버튼 스타일 */
@@ -667,6 +681,98 @@
             return null;
         }
 
+        // 🔁 [품절 대체] 같은 주성분 + 같은 제형군의 '우리 상품' 찾기 (출고중 · 품절 아님)
+        //   - 성분은 식약처 주성분코드([M000000])가 있으면 코드로, 없으면 성분명으로 비교
+        //   - 복합제는 성분 구성이 완전히 같아야 함
+        //   - 함량은 제품명에서 읽어 '같은 함량'을 위로 정렬
+        const ALT_INVALID_INGR = new Set(['', '-', '식약처미등록', '데이터 없음']);
+        function ingredientKey(raw) {
+            const t = String(raw || '').trim();
+            if (ALT_INVALID_INGR.has(t)) return '';
+            const codes = t.match(/\[M\d+\]/gi);
+            if (codes && codes.length) return [...new Set(codes.map(c => c.toUpperCase()))].sort().join('+');
+            const names = t.split(/[|,\/+]/)
+                .map(x => x.replace(/\[.*?\]/g, '').split('(')[0].replace(/\s+/g, '').toLowerCase())
+                .filter(Boolean);
+            return names.length ? [...new Set(names)].sort().join('+') : '';
+        }
+        function strengthKey(name) {
+            const m = String(name || '').match(/(\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)*)\s*(mg|밀리그램|밀리그람|mcg|㎍|마이크로그램|g|그램|그람|ml|밀리리터|iu|%)/i);
+            if (!m) return '';
+            const unit = m[2].toLowerCase()
+                .replace(/밀리그램|밀리그람/, 'mg').replace(/마이크로그램|㎍/, 'mcg')
+                .replace(/그램|그람/, 'g').replace(/밀리리터/, 'ml');
+            return m[1].replace(/\s+/g, '') + unit;
+        }
+        function formGroup(name) {
+            const s = String(name || '');
+            if (/스프레이|분무|연고|크림|겔|로션|패취|패치|외용|점안|점이|점비|흡입|좌제|질정|플라스타/.test(s)) return 'ext';
+            if (/주사|주\d|주$|주\(|프리필드|바이알|앰플/.test(s)) return 'inj';
+            if (/시럽|현탁|액$|액\d|액\(|내용액/.test(s)) return 'liq';
+            return 'oral';
+        }
+        function supplierHtml(item) {
+            let sName = "-";
+            let retBadge = '';
+            let mNameHtml = "👨‍💼 -";
+            if (item.seller) {
+                const dCode = formatCode3(item.seller);
+                const sup = suppliersData.find(s => formatCode3(s.code) === dCode);
+                sName = sup ? cleanCompanyName(sup.name) : `미등록(${dCode})`;
+                retBadge = returnBadgeHtml(sup);
+                const mgr = managersData.find(m => formatCode3(m.code) === dCode);
+                if (mgr) {
+                    const match = mgr.name.match(/(.+)\((.+)\)/);
+                    if (match) {
+                        const nameOnly = match[1].trim();
+                        const email = match[2].trim();
+                        const teamsMsg = encodeURIComponent(`[${item.name} (${item.code})] 관련 문의드립니다.`);
+                        mNameHtml = `<a href="https://teams.microsoft.com/l/chat/0/0?users=${email}&message=${teamsMsg}" target="_blank" style="color:var(--primary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; padding:2px 8px; background:white; border-radius:6px; box-shadow:0 1px 2px rgba(0,0,0,0.1);">👨‍💼 ${nameOnly} 💬</a>`;
+                    } else {
+                        mNameHtml = `👨‍💼 ${mgr.name}`;
+                    }
+                } else {
+                    mNameHtml = `👨‍💼 미등록(${dCode})`;
+                }
+            }
+            return { sName, retBadge, mNameHtml };
+        }
+        let altIndexSrc = null, altIndex = null;
+        function getAltIndex() {
+            if (altIndexSrc === productsData && altIndex) return altIndex;
+            altIndex = new Map();
+            for (const p of productsData) {
+                if (!p || p.recallOnly) continue;
+                const k = ingredientKey(p.ingredient);
+                if (!k) continue;
+                if (!altIndex.has(k)) altIndex.set(k, []);
+                altIndex.get(k).push(p);
+            }
+            altIndexSrc = productsData;
+            return altIndex;
+        }
+        function findAlternatives(item, max = 5) {
+            const k = ingredientKey(item && item.ingredient);
+            if (!k) return [];
+            const group = getAltIndex().get(k) || [];
+            const myForm = formGroup(item.name), myStr = strengthKey(item.name);
+            const myCode = String(item.code);
+            const alts = group.filter(p =>
+                String(p.code) !== myCode &&
+                !(p.active !== undefined && p.active !== null && Number(p.active) === 0) &&
+                !getOOSInfo(p.code) &&
+                formGroup(p.name) === myForm
+            ).map(p => ({ p, same: !!myStr && strengthKey(p.name) === myStr }));
+            alts.sort((a, b) => (b.same - a.same) || String(a.p.name).localeCompare(String(b.p.name), 'ko'));
+            return alts.slice(0, max);
+        }
+        window.pickAlternative = function(name) {
+            const input = document.getElementById('search-input');
+            input.value = name;
+            renderSearchResults();
+            input.focus();
+        };
+
         function formatCode3(code) { 
             return code && /^\d+$/.test(code.trim()) ? code.trim().padStart(3, '0') : (code || ""); 
         }
@@ -868,32 +974,7 @@
 
             if (matches.length > 0) {
                 matches.forEach(item => {
-                    let sName = "-"; 
-                    let retBadge = '';
-                    let mNameHtml = "👨‍💼 -"; 
-
-                    if (item.seller) { 
-                        const dCode = formatCode3(item.seller); 
-                        
-                        const sup = suppliersData.find(s => formatCode3(s.code) === dCode); 
-                        sName = sup ? cleanCompanyName(sup.name) : `미등록(${dCode})`; 
-                        retBadge = returnBadgeHtml(sup);
-                        
-                        const mgr = managersData.find(m => formatCode3(m.code) === dCode); 
-                        if (mgr) {
-                            const match = mgr.name.match(/(.+)\((.+)\)/);
-                            if (match) {
-                                const nameOnly = match[1].trim(); 
-                                const email = match[2].trim(); 
-                                const teamsMsg = encodeURIComponent(`[${item.name} (${item.code})] 관련 문의드립니다.`);
-                                mNameHtml = `<a href="https://teams.microsoft.com/l/chat/0/0?users=${email}&message=${teamsMsg}" target="_blank" style="color:var(--primary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; padding:2px 8px; background:white; border-radius:6px; box-shadow:0 1px 2px rgba(0,0,0,0.1);">👨‍💼 ${nameOnly} 💬</a>`;
-                            } else {
-                                mNameHtml = `👨‍💼 ${mgr.name}`;
-                            }
-                        } else {
-                            mNameHtml = `👨‍💼 미등록(${dCode})`;
-                        }
-                    }
+                    const { sName, retBadge, mNameHtml } = supplierHtml(item);
 
                     const oos = getOOSInfo(item.code);
                     let oosBadgeTitle = "";
@@ -907,6 +988,24 @@
                         } else {
                             oosBadgeTitle = `<span style="color:#DC2626;">[🔴 품절]</span> `;
                             oosBottomInfo = `<div style="margin-top: 12px; font-size: 0.85rem; color: #DC2626; font-weight: 600;">🚨 품절 | 해지일정: ${oos.schedule || '미정'} ${oos.remark ? `| ${oos.remark}` : ''}</div>`;
+                        }
+                    }
+
+                    let altHtml = "";
+                    if (oos) {
+                        const alts = findAlternatives(item);
+                        if (alts.length) {
+                            const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+                            const rows = alts.map(({ p, same }) => {
+                                const info = supplierHtml(p);
+                                const tag = same ? '<span class="alt-tag same">같은 함량</span>' : '<span class="alt-tag diff">함량 확인</span>';
+                                return `<div class="alt-item" onclick="pickAlternative(this.dataset.name)" data-name="${esc(p.name)}">
+                                    <div class="alt-name">${esc(p.name)}${tag}</div>
+                                    <div class="alt-meta">규격: ${esc(p.spec || '-')} · 🏢 ${info.sName} · ${info.mNameHtml}</div>
+                                </div>`;
+                            }).join('');
+                            altHtml = `<details class="alt-box"><summary>🔁 대체 가능한 우리 상품 ${alts.length}개</summary>${rows}
+                                <div class="alt-note">같은 주성분 · 같은 제형의 출고 중 상품입니다. 대체조제 여부는 약사 판단이 필요해요.</div></details>`;
                         }
                     }
 
@@ -948,7 +1047,7 @@
 
                     const li = document.createElement('li');
                     li.onclick = function(e) {
-                        if (e.target.closest('a') || e.target.closest('button')) return;
+                        if (e.target.closest('a') || e.target.closest('button') || e.target.closest('.alt-box')) return;
                         if (window.learnVoiceCorrection) window.learnVoiceCorrection(document.getElementById('search-input').value);
                         document.getElementById('search-input').value = item.name;
                         saveRecentSearch(item.name);
@@ -960,6 +1059,7 @@
                         <div class="prod-meta">코드: ${item.code} | 규격: ${item.spec || '-'}</div>
                         <div class="prod-info">🏢 ${sName}${retBadge} &nbsp;|&nbsp; ${mNameHtml}</div>
                         ${oosBottomInfo}
+                        ${altHtml}
                         ${recallBottomInfo}
                     `;
                     list.appendChild(li);
