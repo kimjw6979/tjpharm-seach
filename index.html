@@ -176,22 +176,6 @@
             cursor: pointer; display: none; align-items: center; justify-content: center; z-index: 2;
         }
         .clear-btn:hover { background: #CBD5E1; color: #0F172A; }
-        .recent-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
-        .recent-label { font-size: 0.78rem; color: #94A3B8; font-weight: 700; margin-right: 2px; }
-        .recent-chip {
-            background: white; border: 1px solid #CBD5E1; color: #334155;
-            padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
-            cursor: pointer; font-family: inherit; transition: all 0.15s;
-        }
-        .recent-chip:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
-        .recent-item { display: inline-flex; align-items: center; }
-        .recent-item .recent-chip { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: none; }
-        .recent-del { border: 1px solid #E2E8F0; border-left: none; background: #F8FAFC; color: #94A3B8; font-size: 0.75rem; font-weight: 800;
-            padding: 0 8px; align-self: stretch; border-radius: 0 999px 999px 0; cursor: pointer; font-family: inherit; }
-        .recent-del:hover { color: #DC2626; background: #FEF2F2; }
-        .recent-clear { border: none; background: none; color: #94A3B8; font-size: 0.75rem; font-weight: 700; text-decoration: underline;
-            cursor: pointer; padding: 4px; font-family: inherit; }
-        .recent-clear:hover { color: #DC2626; }
 
         /* 🎤 [음성 검색] 버튼 및 듣는 중 깜빡임 효과 */
         .voice-btn {
@@ -485,8 +469,6 @@
             </div>
             <ul id="search-list" class="autocomplete-list"></ul>
         </div>
-        <!-- 🕘 최근 검색어 칩 -->
-        <div id="recent-wrap" class="recent-wrap" style="display:none;"></div>
         
         <div class="notice-box">
             <span style="font-size: 1.3rem; margin-top: 2px; flex-shrink: 0;">⚠️</span>
@@ -620,54 +602,9 @@
         }
         setTimeout(hideWelcomeSplash, 1800);
 
-        // 🕘 최근 검색어 (최대 5개)
-        const RECENT_KEY = 'tjpharm_recent_searches';
-        function saveRecentSearch(term) {
-            const t = String(term || '').trim();
-            if (!t) return;
-            try {
-                let arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-                arr = [t, ...arr.filter(x => x !== t)].slice(0, 5);
-                localStorage.setItem(RECENT_KEY, JSON.stringify(arr));
-                renderRecentSearches();
-            } catch (e) {}
-        }
-        function renderRecentSearches() {
-            const wrap = document.getElementById('recent-wrap');
-            if (!wrap) return;
-            try {
-                const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-                if (arr.length === 0) { wrap.style.display = 'none'; return; }
-                const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-                wrap.innerHTML = '<span class="recent-label">최근:</span>' +
-                    arr.map((t, i) => `<span class="recent-item"><button type="button" class="recent-chip" data-i="${i}" onclick="applyRecentSearch(${i})">${esc(t)}</button>` +
-                        `<button type="button" class="recent-del" title="이 검색어 지우기" onclick="removeRecentSearch(${i})">✕</button></span>`).join('') +
-                    '<button type="button" class="recent-clear" onclick="clearRecentSearches()">전체 지우기</button>';
-                wrap.style.display = 'flex';
-            } catch (e) { wrap.style.display = 'none'; }
-        }
-        function getRecentList() {
-            try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]') || []; } catch (e) { return []; }
-        }
-        window.applyRecentSearch = function(i) {
-            const term = getRecentList()[i];
-            if (!term) return;
-            const input = document.getElementById('search-input');
-            input.value = term;
-            renderSearchResults();
-            const cb = document.getElementById('clear-btn');
-            if (cb) cb.style.display = 'flex';
-        };
-        window.removeRecentSearch = function(i) {
-            const arr = getRecentList();
-            arr.splice(i, 1);
-            try { localStorage.setItem(RECENT_KEY, JSON.stringify(arr)); } catch (e) {}
-            renderRecentSearches();
-        };
-        window.clearRecentSearches = function() {
-            try { localStorage.removeItem(RECENT_KEY); } catch (e) {}
-            renderRecentSearches();
-        };
+        // 🕘 최근 검색어 기능 제거 — 예전에 휴대폰에 저장된 기록도 정리
+        try { localStorage.removeItem('tjpharm_recent_searches'); } catch (e) {}
+
         window.clearSearchInput = function() {
             const input = document.getElementById('search-input');
             input.value = '';
@@ -675,8 +612,6 @@
             document.getElementById('search-list').style.display = 'none';
             input.focus();
         };
-        renderRecentSearches();
-
         // 📋 모달 내용 원클릭 복사
         window.currentModalCopyText = "";
         window.copyModalText = function() {
@@ -1143,7 +1078,6 @@
                         if (e.target.closest('a') || e.target.closest('button') || e.target.closest('.alt-box')) return;
                         if (window.learnVoiceCorrection) window.learnVoiceCorrection(document.getElementById('search-input').value);
                         document.getElementById('search-input').value = item.name;
-                        saveRecentSearch(item.name);
                         list.style.display = 'none';
                     };
 
@@ -1175,8 +1109,6 @@
         document.addEventListener('click', function(e) {
             const input = document.getElementById('search-input');
             const list = document.getElementById('search-list');
-            const recent = document.getElementById('recent-wrap');
-            if (recent && recent.contains(e.target)) return;   // 최근 검색어 누르면 바로 결과가 보이도록
             if (e.target !== input && e.target !== list && !list.contains(e.target)) {
                 list.style.display = 'none';
             }
