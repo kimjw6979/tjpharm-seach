@@ -714,6 +714,7 @@
         //   - 성분은 식약처 주성분코드([M000000])가 있으면 코드로, 없으면 성분명으로 비교
         //   - 복합제는 성분 구성이 완전히 같아야 함
         //   - 함량은 제품명에서 읽어 '같은 함량'을 위로 정렬
+        const gnlOk = c => /^\d{6}[A-Z][A-Z0-9]{2}$/i.test(String(c || '').trim());
         const ALT_INVALID_INGR = new Set(['', '-', '식약처미등록', '데이터 없음']);
         // 성분 비교 키 2종: 식약처 성분코드 묶음 / 성분명 묶음 (둘 중 하나만 같아도 같은 성분으로 봄)
         function ingredientKeys(raw) {
@@ -773,13 +774,19 @@
             }
             return { sName, retBadge, mNameHtml };
         }
+        // 상품의 성분 키: 식약처 성분코드 / 성분명 / 일반명코드 앞 4자리(성분 묶음)
+        function productKeys(p) {
+            const keys = ingredientKeys(p && p.ingredient);
+            if (p && gnlOk(p.gnl_code)) keys.push('G:' + String(p.gnl_code).trim().slice(0, 4));
+            return keys;
+        }
         let altIndexSrc = null, altIndex = null;
         function getAltIndex() {
             if (altIndexSrc === productsData && altIndex) return altIndex;
             altIndex = new Map();
             for (const p of productsData) {
                 if (!p || p.recallOnly) continue;
-                for (const k of ingredientKeys(p.ingredient)) {
+                for (const k of productKeys(p)) {
                     if (!altIndex.has(k)) altIndex.set(k, []);
                     altIndex.get(k).push(p);
                 }
@@ -792,7 +799,6 @@
         const packKind = spec => /관|회용|\*/.test(String(spec || '')) ? 'unit' : 'std';
         const isRefDrug = p => String(p && p.ref_drug || '').includes('본 품목이 대조약');
         // 일반명코드(주성분코드 9자리: 성분4 + 함량2 + 경로1 + 제형2) — 데이터에 있을 때만 사용
-        const gnlOk = c => /^\d{6}[A-Z][A-Z0-9]{2}$/i.test(String(c || '').trim());
         // 함량 비교: 'same' | 'diff' | 'unknown'
         function strengthState(a, b) {
             if (gnlOk(a.gnl_code) && gnlOk(b.gnl_code)) {
@@ -804,7 +810,7 @@
         }
         // 반환: [{ name, items, rep, ref, str, sameSpec }]
         function findAlternatives(item, max = 3) {
-            const keys = ingredientKeys(item && item.ingredient);
+            const keys = productKeys(item);
             if (!keys.length) return [];
             const idx = getAltIndex();
             const seen = new Set();
@@ -819,7 +825,9 @@
                 String(p.code) !== myCode &&
                 !(p.active !== undefined && p.active !== null && Number(p.active) === 0) &&
                 !getOOSInfo(p.code) &&
-                formGroup(p.name, p.spec) === myForm
+                formGroup(p.name, p.spec) === myForm &&
+                !(gnlOk(item.gnl_code) && gnlOk(p.gnl_code) &&
+                  String(item.gnl_code).trim()[6].toUpperCase() !== String(p.gnl_code).trim()[6].toUpperCase())
             );
             const groups = new Map();
             for (const p of ok) {
