@@ -308,6 +308,8 @@
         .alt-tag { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; margin-left: 4px; vertical-align: middle; }
         .alt-tag.same { background: #DCFCE7; color: #15803D; }
         .alt-tag.diff { background: #FEF3C7; color: #B45309; }
+        .alt-tag.unk  { background: #F1F5F9; color: #64748B; }
+        .alt-tag.ref  { background: #FEF9C3; color: #A16207; border: 1px solid #FDE68A; }
         .alt-note { padding: 6px 12px 8px; font-size: 0.72rem; color: #64748B; border-top: 1px solid #DCFCE7; }
         .stop-badge { display: inline-block; background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; font-size: 0.75rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-right: 6px; vertical-align: middle; }
 
@@ -734,11 +736,15 @@
                 .replace(/그램|그람/, 'g').replace(/밀리리터/, 'ml');
             return m[1].replace(/\s+/g, '') + unit;
         }
-        function formGroup(name) {
+        function formGroup(name, spec) {
             const s = String(name || '');
+            const sp = String(spec || '');
+            // 규격이 정·캡슐 개수(예: 500T, 30C)면 이름과 관계없이 먹는 고형제 (알마겔500mg의 '겔'을 외용 겔로 오인 방지)
+            if (/^\s*\d+\s*(T|C|정|캡슐?)\s*$/i.test(sp)) return 'oral';
             if (/스프레이|분무|연고|크림|겔|로션|패취|패치|외용|점안|점이|점비|흡입|좌제|질정|플라스타/.test(s)) return 'ext';
             if (/주사|주\d|주$|주\(|프리필드|바이알|앰플/.test(s)) return 'inj';
             if (/시럽|현탁|액$|액\d|액\(|내용액/.test(s)) return 'liq';
+            if (/\d\s*(ml|㎖)/i.test(sp)) return 'liq';   // 이름엔 없지만 규격이 mL 단위인 먹는 약 (예: 15mL*6P)
             return 'oral';
         }
         function supplierHtml(item, customMsg) {
@@ -782,7 +788,21 @@
             return altIndex;
         }
         const specKey = v => String(v || '').replace(/\s+/g, '').toLowerCase();
-        // 반환: [{ name, items:[상품...], same(함량), sameSpec, rep(대표 상품) }]  — 같은 제품명은 한 줄로 묶음
+        // 포장 형태: 1회용(관·회용·*개수) / 일반 — 같은 이름이어도 형태가 다르면 따로 표시
+        const packKind = spec => /관|회용|\*/.test(String(spec || '')) ? 'unit' : 'std';
+        const isRefDrug = p => String(p && p.ref_drug || '').includes('본 품목이 대조약');
+        // 일반명코드(주성분코드 9자리: 성분4 + 함량2 + 경로1 + 제형2) — 데이터에 있을 때만 사용
+        const gnlOk = c => /^\d{6}[A-Z][A-Z0-9]{2}$/i.test(String(c || '').trim());
+        // 함량 비교: 'same' | 'diff' | 'unknown'
+        function strengthState(a, b) {
+            if (gnlOk(a.gnl_code) && gnlOk(b.gnl_code)) {
+                return String(a.gnl_code).slice(0, 6) === String(b.gnl_code).slice(0, 6) ? 'same' : 'diff';
+            }
+            const sa = strengthKey(a.name), sb = strengthKey(b.name);
+            if (!sa || !sb) return 'unknown';
+            return sa === sb ? 'same' : 'diff';
+        }
+        // 반환: [{ name, items, rep, ref, str, sameSpec }]
         function findAlternatives(item, max = 3) {
             const keys = ingredientKeys(item && item.ingredient);
             if (!keys.length) return [];
@@ -793,29 +813,33 @@
                 if (seen.has(p.code)) continue;
                 seen.add(p.code); pool.push(p);
             }
-            const myForm = formGroup(item.name), myStr = strengthKey(item.name), mySpec = specKey(item.spec);
+            const myForm = formGroup(item.name, item.spec), mySpec = specKey(item.spec);
             const myCode = String(item.code);
             const ok = pool.filter(p =>
                 String(p.code) !== myCode &&
                 !(p.active !== undefined && p.active !== null && Number(p.active) === 0) &&
                 !getOOSInfo(p.code) &&
-                formGroup(p.name) === myForm
+                formGroup(p.name, p.spec) === myForm
             );
             const groups = new Map();
             for (const p of ok) {
-                const g = groups.get(p.name) || { name: p.name, items: [] };
+                const gk = p.name + '|' + packKind(p.spec);
+                const g = groups.get(gk) || { name: p.name, items: [] };
                 g.items.push(p);
-                groups.set(p.name, g);
+                groups.set(gk, g);
             }
+            const rank = { same: 2, unknown: 1, diff: 0 };
             const list = [...groups.values()].map(g => {
                 g.items.sort((a, b) => (specKey(b.spec) === mySpec) - (specKey(a.spec) === mySpec)
                     || (parseInt(a.spec) || 0) - (parseInt(b.spec) || 0));
                 g.rep = g.items[0];
-                g.same = !!myStr && strengthKey(g.name) === myStr;
+                g.ref = g.items.some(isRefDrug);
+                g.str = strengthState(item, g.rep);
                 g.sameSpec = !!mySpec && g.items.some(p => specKey(p.spec) === mySpec);
                 return g;
             });
-            list.sort((a, b) => (b.same - a.same) || (b.sameSpec - a.sameSpec) || String(a.name).localeCompare(String(b.name), 'ko'));
+            list.sort((a, b) => (b.ref - a.ref) || (rank[b.str] - rank[a.str]) || (b.sameSpec - a.sameSpec)
+                || String(a.name).localeCompare(String(b.name), 'ko'));
             return list.slice(0, max);
         }
         window.pickAlternative = function(name) {
@@ -1054,7 +1078,10 @@
                                 const p = g.rep;
                                 const msg = `[${origLabel} (${item.code}) ${statusWord}] 대체 상품 '${`${p.name} ${p.spec || ''}`.trim()} (${p.code})' 관련 문의드립니다.`;
                                 const info = supplierHtml(p, msg);
-                                const tag = (g.same ? '<span class="alt-tag same">같은 함량</span>' : '<span class="alt-tag diff">함량 확인</span>')
+                                const strTag = g.str === 'same' ? '<span class="alt-tag same">같은 함량</span>'
+                                             : g.str === 'diff' ? '<span class="alt-tag diff">함량 다름</span>'
+                                             : '<span class="alt-tag unk">함량 미기재</span>';
+                                const tag = (g.ref ? '<span class="alt-tag ref">👑 대조약</span>' : '') + strTag
                                           + (g.sameSpec ? '<span class="alt-tag same">같은 규격</span>' : '<span class="alt-tag diff">규격 다름</span>');
                                 const specs = g.items.map(x => esc(x.spec || '-')).join(' · ');
                                 return `<div class="alt-item" onclick="pickAlternative(this.dataset.name)" data-name="${esc(g.name)}">
