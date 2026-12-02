@@ -393,6 +393,23 @@
         .a2hs-actions button { flex: 1; padding: 12px; border-radius: 12px; font-family: inherit; font-size: 0.95rem; font-weight: 800; cursor: pointer; }
         .a2hs-main { background: var(--primary); color: #fff; border: none; }
         .a2hs-sec { background: #fff; color: #475569; border: 1px solid #CBD5E1; }
+        /* 💬 [팀즈 문의 팝업] */
+        .tm-btn { color: var(--primary); display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background: white; border-radius: 6px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1); border: none; font: inherit; font-weight: 700; cursor: pointer; }
+        .tm-modal { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 100000;
+            align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
+        .tm-sheet { background: #fff; width: 100%; max-width: 420px; border-radius: 18px; padding: 20px; box-sizing: border-box;
+            box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.35); animation: a2hsUp 0.2s ease-out; }
+        .tm-who { font-size: 1.1rem; font-weight: 800; color: #0F172A; margin: 0; }
+        .tm-prod { font-size: 0.9rem; color: #64748B; margin: 4px 0 14px; word-break: keep-all; }
+        .tm-note { background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 10px; padding: 11px 14px; line-height: 1.55; }
+        .tm-note-main { font-size: 0.95rem; font-weight: 800; color: #0F172A; margin: 0; word-break: keep-all; }
+        .tm-note-sub { font-size: 0.85rem; color: #475569; margin: 4px 0 0; word-break: keep-all; }
+        .tm-note-sub b { color: #DC2626; font-weight: 800; }
+        .tm-actions { display: flex; gap: 8px; margin-top: 14px; }
+        .tm-actions button { flex: 1; padding: 12px; border-radius: 12px; font-family: inherit; font-size: 0.95rem; font-weight: 800; cursor: pointer; }
+        .tm-cancel { background: #fff; color: #475569; border: 1px solid #CBD5E1; }
+        .tm-go { background: var(--primary); color: #fff; border: none; }
     </style>
 </head>
 <body>
@@ -419,6 +436,22 @@
             <p class="a2hs-sub" id="a2hs-sub">한 번만 해두면 앱처럼 바로 열 수 있어요</p>
             <div id="a2hs-body"></div>
             <div class="a2hs-actions" id="a2hs-actions"></div>
+        </div>
+    </div>
+
+    <!-- 💬 팀즈 문의 팝업 -->
+    <div id="tm-modal" class="tm-modal" onclick="closeTeamsPopup()">
+        <div class="tm-sheet" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="tm-who">
+            <p class="tm-who" id="tm-who">👨‍💼 담당자</p>
+            <p class="tm-prod" id="tm-prod"></p>
+            <div class="tm-note">
+                <p class="tm-note-main">주문·매출 문의는 지점장님을 통해<br>문의 바랍니다.</p>
+                <p class="tm-note-sub"><b>불량 등 클레임</b>은 제조사 접수 → 지점장님 전달</p>
+            </div>
+            <div class="tm-actions">
+                <button type="button" class="tm-cancel" onclick="closeTeamsPopup()">취소</button>
+                <button type="button" class="tm-go" id="tm-go" onclick="sendTeamsPopup()">팀즈로 열기 →</button>
+            </div>
         </div>
     </div>
 
@@ -683,6 +716,31 @@
             if (/\d\s*(ml|㎖)/i.test(sp)) return 'liq';   // 이름엔 없지만 규격이 mL 단위인 먹는 약 (예: 15mL*6P)
             return 'oral';
         }
+        function escAttr(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+        // 💬 [팀즈 문의 팝업] 지점장 안내 확인 후 팀즈 1:1 채팅 열기 (메시지는 팀즈에서 직접 입력)
+        let tmTarget = null;
+        window.openTeamsPopup = function(btn) {
+            tmTarget = { email: btn.dataset.email, name: btn.dataset.name, prod: btn.dataset.prod };
+            document.getElementById('tm-who').textContent = `👨‍💼 ${tmTarget.name} 담당자`;
+            document.getElementById('tm-prod').textContent = tmTarget.prod;
+            document.getElementById('tm-modal').style.display = 'flex';
+            setTimeout(() => document.getElementById('tm-go').focus(), 50);
+        };
+        window.closeTeamsPopup = function() {
+            document.getElementById('tm-modal').style.display = 'none';
+            tmTarget = null;
+        };
+        window.sendTeamsPopup = function() {
+            if (!tmTarget) return;
+            const url = `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(tmTarget.email)}`;
+            closeTeamsPopup();
+            const w = window.open(url, '_blank');
+            if (!w) location.href = url;   // 새 창이 막힌 브라우저(카톡 등)에서는 현재 창으로 열기
+        };
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && document.getElementById('tm-modal').style.display === 'flex') closeTeamsPopup();
+        });
+
         function supplierHtml(item) {
             let sName = "-";
             let retBadge = '';
@@ -698,8 +756,9 @@
                     if (match) {
                         const nameOnly = match[1].trim();
                         const email = match[2].trim();
-                        // 팀즈 1:1 채팅만 열기 (메시지 미리 입력 없음)
-                        mNameHtml = `<a href="https://teams.microsoft.com/l/chat/0/0?users=${email}" target="_blank" style="color:var(--primary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; padding:2px 8px; background:white; border-radius:6px; box-shadow:0 1px 2px rgba(0,0,0,0.1);">👨‍💼 ${nameOnly} 💬</a>`;
+                        // 💬 누르면 문의 팝업 → 내용을 적어야 팀즈로 열림
+                        const prodLabel = `${item.name} ${item.spec || ''}`.trim() + ` (${item.code})`;
+                        mNameHtml = `<button type="button" class="tm-btn" data-email="${escAttr(email)}" data-name="${escAttr(nameOnly)}" data-prod="${escAttr(prodLabel)}" onclick="event.stopPropagation(); openTeamsPopup(this)">👨‍💼 ${escAttr(nameOnly)} 💬</button>`;
                     } else {
                         mNameHtml = `👨‍💼 ${mgr.name}`;
                     }
@@ -1106,6 +1165,8 @@
         document.addEventListener('click', function(e) {
             const input = document.getElementById('search-input');
             const list = document.getElementById('search-list');
+            const tm = document.getElementById('tm-modal');
+            if (tm && tm.contains(e.target)) return;   // 팀즈 문의 팝업 안 클릭은 검색 결과 유지
             if (e.target !== input && e.target !== list && !list.contains(e.target)) {
                 list.style.display = 'none';
             }
