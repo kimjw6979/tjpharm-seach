@@ -439,7 +439,7 @@
         <button type="button" id="a2hs-btn" class="a2hs-btn" onclick="openA2HS()">📲 홈 화면에 추가하기</button>
         <div style="margin-top: 12px; padding: 0 10px;">
             <div style="display: inline-block; font-size: 0.85rem; color: #1D4ED8; background-color: #DBEAFE; padding: 8px 16px; border-radius: 12px; font-weight: 700; box-shadow: 0 2px 4px rgba(37, 99, 235, 0.1); line-height: 1.5; word-break: keep-all;">
-                💡 검색된 [👨‍💼 이름 💬] 버튼을 누르면<br>제품명이 입력된 팀즈 1:1 채팅이 열립니다!
+                💡 검색된 [👨‍💼 이름 💬] 버튼을 누르면<br>담당자와 팀즈 1:1 채팅이 열립니다!
             </div>
         </div>
     </div>
@@ -683,7 +683,7 @@
             if (/\d\s*(ml|㎖)/i.test(sp)) return 'liq';   // 이름엔 없지만 규격이 mL 단위인 먹는 약 (예: 15mL*6P)
             return 'oral';
         }
-        function supplierHtml(item, customMsg) {
+        function supplierHtml(item) {
             let sName = "-";
             let retBadge = '';
             let mNameHtml = "👨‍💼 -";
@@ -698,8 +698,8 @@
                     if (match) {
                         const nameOnly = match[1].trim();
                         const email = match[2].trim();
-                        const teamsMsg = encodeURIComponent(customMsg || `[${item.name} (${item.code})] 관련 문의드립니다.`);
-                        mNameHtml = `<a href="https://teams.microsoft.com/l/chat/0/0?users=${email}&message=${teamsMsg}" target="_blank" style="color:var(--primary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; padding:2px 8px; background:white; border-radius:6px; box-shadow:0 1px 2px rgba(0,0,0,0.1);">👨‍💼 ${nameOnly} 💬</a>`;
+                        // 팀즈 1:1 채팅만 열기 (메시지 미리 입력 없음)
+                        mNameHtml = `<a href="https://teams.microsoft.com/l/chat/0/0?users=${email}" target="_blank" style="color:var(--primary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; padding:2px 8px; background:white; border-radius:6px; box-shadow:0 1px 2px rgba(0,0,0,0.1);">👨‍💼 ${nameOnly} 💬</a>`;
                     } else {
                         mNameHtml = `👨‍💼 ${mgr.name}`;
                     }
@@ -1015,12 +1015,9 @@
                         const alts = findAlternatives(item);
                         if (alts.length) {
                             const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-                            const statusWord = String(oos.status || '품절').includes('중단') ? '중단' : '품절';
-                            const origLabel = `${item.name} ${item.spec || ''}`.trim();
                             const rows = alts.map(g => {
                                 const p = g.rep;
-                                const msg = `[${origLabel} (${item.code}) ${statusWord}] 대체 상품 '${`${p.name} ${p.spec || ''}`.trim()} (${p.code})' 관련 문의드립니다.`;
-                                const info = supplierHtml(p, msg);
+                                const info = supplierHtml(p);
                                 const strTag = g.str === 'same' ? '<span class="alt-tag same">같은 함량</span>'
                                              : g.str === 'diff' ? '<span class="alt-tag diff">함량 다름</span>'
                                              : '<span class="alt-tag unk">함량 미기재</span>';
