@@ -464,7 +464,7 @@
         <!-- ✨ 검색기 기능 안내 칩 -->
         <div class="feature-chips">
             <span class="feature-chip" style="background:#F5F3FF; color:#6D28D9; border-color:#DDD6FE;">💊 성상정보</span>
-            <span class="feature-chip" style="background:#FEF2F2; color:#DC2626; border-color:#FECACA;">🔴 품절·중단</span>
+            <span class="feature-chip" style="background:#FEF2F2; color:#DC2626; border-color:#FECACA;">🔴 품절·중단·공지</span>
             <span class="feature-chip" style="background:#FFFBEB; color:#D97706; border-color:#FDE68A;">📄 제약사공문</span>
         </div>
         <p class="chips-caption">제품을 검색하면 위 정보도 함께 확인할 수 있어요</p>
@@ -678,6 +678,15 @@
             return null;
         }
 
+        // 📢 [품절 상태 구분] 품절여부 칸에 적힌 말로 종류를 나눔
+        //   '중단' → 공급중단 / '공지·안내·문의·참고' → 공지(품절 아님) / 그 외 → 품절
+        function oosKind(status) {
+            const s = String(status || '').trim();
+            if (s.includes('중단')) return 'stop';
+            if (/공지|안내|문의|참고/.test(s)) return 'notice';
+            return 'oos';
+        }
+
         // 🔁 [품절 대체] 같은 주성분 + 같은 제형군의 '우리 상품' 찾기 (출고중 · 품절 아님)
         //   - 성분은 식약처 주성분코드([M000000])가 있으면 코드로, 없으면 성분명으로 비교
         //   - 복합제는 성분 구성이 완전히 같아야 함
@@ -818,7 +827,7 @@
             const ok = pool.filter(p =>
                 String(p.code) !== myCode &&
                 !(p.active !== undefined && p.active !== null && Number(p.active) === 0) &&
-                !getOOSInfo(p.code) &&
+                !(getOOSInfo(p.code) && oosKind(getOOSInfo(p.code).status) !== 'notice') &&
                 formGroup(p.name, p.spec) === myForm &&
                 !(gnlOk(item.gnl_code) && gnlOk(p.gnl_code) &&
                   String(item.gnl_code).trim()[6].toUpperCase() !== String(p.gnl_code).trim()[6].toUpperCase())
@@ -1060,7 +1069,12 @@
 
                     if (oos) {
                         const rawStatus = (oos.status || "품절").trim();
-                        if (rawStatus.includes("중단")) {
+                        if (oosKind(rawStatus) === 'notice') {
+                            // 📢 품절은 아니지만 안내가 필요한 상품 (예: 문의 많은 상품)
+                            const msg = [oos.schedule, oos.remark].filter(v => v && v !== '-' && v !== '미정').join(' | ');
+                            oosBadgeTitle = `<span style="color:#2563EB;">[📢 ${escAttr(rawStatus)}]</span> `;
+                            oosBottomInfo = `<div style="margin-top: 12px; font-size: 0.85rem; color: #1D4ED8; font-weight: 700; background:#EFF6FF; border:1px solid #BFDBFE; padding:6px 10px; border-radius:8px;">📢 ${escAttr(rawStatus)}${msg ? ` | ${msg}` : ''}</div>`;
+                        } else if (rawStatus.includes("중단")) {
                             oosBadgeTitle = `<span style="color:#64748B;">[⚫ 중단]</span> `;
                             oosBottomInfo = `<div style="margin-top: 12px; font-size: 0.85rem; color: #64748B; font-weight: 600;">🚫 판매중단 | 해지일정: ${oos.schedule || '해당없음'} ${oos.remark ? `| ${oos.remark}` : ''}</div>`;
                         } else {
@@ -1070,7 +1084,7 @@
                     }
 
                     let altHtml = "";
-                    if (oos) {
+                    if (oos && oosKind(oos.status) !== 'notice') {
                         const alts = findAlternatives(item);
                         if (alts.length) {
                             const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
