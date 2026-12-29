@@ -427,6 +427,21 @@
             </div>
         </div>
     </div>
+    <script>
+        // 🐿️ 시작 화면은 하루 첫 접속에만 (같은 날 다시 열면 바로 검색 화면)
+        (function () {
+            var d = new Date();
+            var today = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+            var seen = '';
+            try { seen = localStorage.getItem('tjpharm_splash_day') || ''; } catch (e) {}
+            if (seen === today) {
+                document.getElementById('welcome-splash').style.display = 'none';
+                window.SPLASH_SKIPPED = true;
+            } else {
+                try { localStorage.setItem('tjpharm_splash_day', today); } catch (e) {}
+            }
+        })();
+    </script>
 
 
     <!-- 📲 홈 화면 추가 안내창 -->
@@ -588,6 +603,7 @@
 
         // 🐿️ 시간대별 웰컴 화면 세팅 + 1.8초 후 자동 닫힘
         (function initWelcomeSplash() {
+            if (window.SPLASH_SKIPPED) return;
             const hour = new Date().getHours();
             const splash = document.getElementById('welcome-splash');
             const overlay = document.getElementById('splash-overlay');
@@ -633,7 +649,7 @@
             const el = document.getElementById('welcome-splash');
             if (el) el.classList.add('hide');
         }
-        setTimeout(hideWelcomeSplash, 1800);
+        if (!window.SPLASH_SKIPPED) setTimeout(hideWelcomeSplash, 1800);
 
         // 🕘 최근 검색어 기능 제거 — 예전에 휴대폰에 저장된 기록도 정리
         try { localStorage.removeItem('tjpharm_recent_searches'); } catch (e) {}
@@ -997,6 +1013,7 @@
             }
 
             const searchTerms = val.split(/\s+/).filter(t => t.length > 0); 
+            const termKeys = searchTerms.map(t => searchKey(t)); // 검색어마다 한 번만 계산
 
             let matches = productsData.filter(item => {
                 if (!item) return false;
@@ -1009,11 +1026,11 @@
                 const std = String(item.standardCode || '').trim();
 
                 itemKeys(item);
-                return searchTerms.every(term => 
+                return searchTerms.every((term, ti) => 
                     code.startsWith(term) ||
                     name.includes(term) ||
                     spec.includes(term) ||
-                    (searchKey(term) !== '' && (item._nk.includes(searchKey(term)) || item._sk.includes(searchKey(term)))) ||
+                    (termKeys[ti] !== '' && (item._nk.includes(termKeys[ti]) || item._sk.includes(termKeys[ti]))) ||
                     (/^\d{8,}$/.test(term) && std.startsWith(term))
                 );
             });
@@ -1141,7 +1158,8 @@
                         recallBottomInfo = `<div style="margin-top: 8px; font-size: 0.85rem; color: #E11D48; font-weight: 700;">🔄 회수진행 | 제조번호: ${matchedRecall.vCode || '하단 공문 참조'} | 종료일: ${matchedRecall.vName || '-'}</div>`;
                     }
 
-                    const drugInfoBtnHtml = `<button class="drug-info-btn" onclick="openDrugInfoPopup('${item.code}')">💊 성상보기</button>`;
+                    const shapeChanged = !!findShapeChangeNotice(item.code);
+                    const drugInfoBtnHtml = `<button class="drug-info-btn" onclick="openDrugInfoPopup('${item.code}')">💊 성상보기${shapeChanged ? ' <span style="background:#F59E0B; color:white; font-size:0.7rem; font-weight:800; padding:1px 6px; border-radius:5px; margin-left:2px;" title="성상 변경 공문이 있어요">변경</span>' : ''}</button>`;
 
                     const li = document.createElement('li');
                     li.onclick = function(e) {
@@ -1168,7 +1186,15 @@
         }
 
         const searchInputEl = document.getElementById('search-input');
-        searchInputEl.addEventListener('input', renderSearchResults);
+        // ⌨️ 글자 칠 때마다 바로 계산하지 않고, 입력이 0.15초 멈추면 검색 (오래된 폰에서 버벅임 방지)
+        let searchTimer = null;
+        searchInputEl.addEventListener('input', function () {
+            const hasText = this.value.trim() !== '';
+            document.getElementById('clear-btn').style.display = hasText ? 'flex' : 'none';
+            clearTimeout(searchTimer);
+            if (!hasText) { renderSearchResults(); return; }   // 다 지우면 바로 닫기
+            searchTimer = setTimeout(renderSearchResults, 150);
+        });
         searchInputEl.addEventListener('focus', function() {
             if (this.value.trim() !== "") renderSearchResults();
         });
@@ -1196,6 +1222,16 @@
             return unique.join(', ');
         }
 
+        // ⚠️ [성상변경 공문] 공문 구분에 '성상' 또는 '제형'이 들어간 공문이 이 제품에 연결돼 있으면 (가장 최근 것)
+        //   식약처 성상·사진은 갱신이 늦어서 변경 전 정보일 수 있음 → 성상보기에 경고 표시
+        function findShapeChangeNotice(pCode) {
+            const target = String(pCode).trim().padStart(6, '0');
+            const list = noticeEntries.filter(n => /성상|제형/.test(n.vCode || '') &&
+                String(n.pCode || '').split(',').map(c => c.trim().padStart(6, '0')).includes(target));
+            if (!list.length) return null;
+            return list.sort((a, b) => String(b.dateStr || '').localeCompare(String(a.dateStr || '')))[0];
+        }
+
         // 🌟 의약품 성상 및 식약처 상세정보 팝업 열기
         window.openDrugInfoPopup = async function(pCode) {
             let prod = productsData.find(p => String(p.code) === String(pCode));
@@ -1219,14 +1255,23 @@
                 const stoppedTag = (item.active !== undefined && item.active !== null && Number(item.active) === 0) ? ' [출고중단]' : '';
                 document.getElementById('notice-modal-title').innerText = `💊 [의약품 성상정보] ${item.name} ${item.spec || ''}${stoppedTag}`;
 
-                window.currentModalCopyText = `[${item.name} ${item.spec || ''}] (코드: ${item.code})\n성상: ${chartTxt}\n주성분: ${ingrTxt}\n대조약: ${refTxt}`;
+                const shapeNotice = findShapeChangeNotice(item.code);
+                window.currentModalCopyText = (shapeNotice ? '※ 성상 변경 공문 있음 (공문 확인 필요)\n' : '')
+                    + `[${item.name} ${item.spec || ''}] (코드: ${item.code})\n성상: ${chartTxt}\n주성분: ${ingrTxt}\n대조약: ${refTxt}`;
                 document.getElementById('notice-copy-btn').style.display = 'inline-block';
 
                 const bodyEl = document.getElementById('notice-modal-body');
                 bodyEl.style.display = 'block';
                 bodyEl.style.background = '#F5F3FF';
                 bodyEl.style.borderColor = '#DDD6FE';
-                bodyEl.innerHTML = `
+                const shapeWarnHtml = shapeNotice ? `
+                    <div style="background:#FFFBEB; border:1px solid #F59E0B; border-radius:10px; padding:10px 12px; margin-bottom:12px; color:#92400E;">
+                        <div style="font-weight:800; color:#B45309;">⚠️ 성상 변경 공문이 있습니다 (${escAttr(shapeNotice.vCode || '성상변경')})</div>
+                        <div style="font-size:0.85rem; margin-top:4px; line-height:1.6;">아래 성상·사진은 식약처 등록 기준이라 <b>변경 전 정보</b>일 수 있어요. 공문 내용을 꼭 확인해 주세요.</div>
+                        ${shapeNotice.vName ? `<div style="font-size:0.85rem; margin-top:4px; font-weight:700;">📄 ${escAttr(shapeNotice.vName)}</div>` : ''}
+                        ${shapeNotice.content ? `<button onclick="openNoticeSearchPopup('${escAttr(shapeNotice.id)}')" style="margin-top:8px; padding:6px 12px; background:#F59E0B; color:white; border:none; border-radius:8px; font-weight:800; font-size:0.85rem; cursor:pointer; font-family:inherit;">📄 변경 공문 보기</button>` : ''}
+                    </div>` : '';
+                bodyEl.innerHTML = shapeWarnHtml + `
                     <div><b>🏢 매입처 :</b> ${sName} <span style="color:#64748B; font-size:0.85rem;">(TJ코드: ${item.code} | 표준: ${item.standardCode || '-'} | 건보: ${item.ediCode || '-'})</span></div>
                     <div style="margin-top:6px;"><b>🔍 성상 및 식별표시 :</b> <span style="color:#5B21B6; font-weight:800; background:#EDE9FE; padding:3px 8px; border-radius:6px;">${chartTxt}</span></div>
                     <div style="margin-top:6px;"><b>🧪 주성분 :</b> <span style="font-weight:600; color:#0F172A;">${ingrTxt}</span></div>
